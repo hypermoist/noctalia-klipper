@@ -272,11 +272,11 @@ local function jobSection(p)
   return ui.column({ gap = 8, padding = 12, fill = "surface_container", radius = 12 }, children)
 end
 
--- Temperature targets: a value the user just set (or is dragging) wins over the polled
+-- Temperature targets: a value the user just set wins over the polled
 -- target for a few seconds, so the controls answer at once.
 local PENDING_MS = 6000
 local pendingTarget = {} -- "printer|heater" -> { value, at }
-local dragging = {} -- "printer|heater" -> value while a slider is held
+local drafts = {} -- "printer|heater" -> text typed into the target field, not yet applied
 
 local function controlsAllowed(p)
   local st = p.state
@@ -285,7 +285,6 @@ end
 
 local function shownTarget(p, h)
   local key = p.id .. "|" .. h.name
-  if dragging[key] then return dragging[key] end
   local pend = pendingTarget[key]
   if pend then
     if noctalia.nowMs() - pend.at < PENDING_MS and math.abs((h.target or 0) - pend.value) > 0.5 then
@@ -298,7 +297,14 @@ end
 
 local function setTarget(p, h, value)
   value = math.clamp(math.floor(value + 0.5), 0, h.max or 300)
-  pendingTarget[p.id .. "|" .. h.name] = { value = value, at = noctalia.nowMs() }
+  local key = p.id .. "|" .. h.name
+  local pend = pendingTarget[key]
+  -- never resend the value that is already set or still on its way
+  if (pend and pend.value == value and noctalia.nowMs() - pend.at < PENDING_MS) or (not pend and math.abs((h.target or 0) - value) < 0.5) then
+    render()
+    return
+  end
+  pendingTarget[key] = { value = value, at = noctalia.nowMs() }
   U.send({ op = "set_temp", id = p.id, heater = h.name, target = value })
   render()
 end
@@ -318,28 +324,37 @@ local function heaterRow(p, h, allowed)
   end
   local key = p.id .. "|" .. h.name
   local step = cfg("temp_step", 5)
+  local maxT = h.max or 300
+  -- Applies the typed value. Nothing is sent on re-render, only on Enter / the check button.
+  local function applyDraft(text)
+    local value = tonumber(U.trim(text or drafts[key] or ""))
+    drafts[key] = nil
+    if value then setTarget(p, h, value) else render() end
+  end
   local controls = ui.row({ gap = 4, align = "center" }, {
     ui.button({ glyph = "minus", variant = "ghost", controlSize = "sm", enabled = target > 0,
       tooltip = noctalia.tr("temp.down", { step = tostring(step) }),
-      onClick = function() setTarget(p, h, target - step) end }),
-    ui.slider({
-      key = "s-" .. key, min = 0, max = h.max or 300, step = 1, value = target, controlSize = "sm", flexGrow = 1,
-      onChange = function(v)
-        dragging[key] = math.floor((tonumber(v) or 0) + 0.5)
-        render()
-      end,
-      onDragEnd = function(v)
-        local value = tonumber(v) or dragging[key] or target
-        dragging[key] = nil
-        setTarget(p, h, value)
-      end,
+      onClick = function() drafts[key] = nil; setTarget(p, h, target - step) end }),
+    ui.input({
+      -- the key carries the target, so the field re-seeds when the target changes elsewhere
+      key = "in-" .. key .. "-" .. tostring(target),
+      value = tostring(math.floor(target + 0.5)),
+      placeholder = "0",
+      controlSize = "sm",
+      flexGrow = 1,
+      onChange = function(v) drafts[key] = v end,
+      onSubmit = function(v) applyDraft(v) end,
     }),
-    ui.button({ glyph = "plus", variant = "ghost", controlSize = "sm", enabled = target < (h.max or 300),
+    ui.label({ text = string.format("°C  (max %d)", maxT), fontSize = 11, color = "on_surface_variant" }),
+    ui.button({ glyph = "check", variant = "ghost", controlSize = "sm",
+      tooltip = noctalia.tr("temp.apply"),
+      onClick = function() applyDraft() end }),
+    ui.button({ glyph = "plus", variant = "ghost", controlSize = "sm", enabled = target < maxT,
       tooltip = noctalia.tr("temp.up", { step = tostring(step) }),
-      onClick = function() setTarget(p, h, (target > 0 and target or math.max(0, math.floor(h.temp or 0) - (h.temp or 0) % step)) + step) end }),
+      onClick = function() drafts[key] = nil; setTarget(p, h, target + step) end }),
     ui.button({ glyph = "power", variant = heating and "outline" or "ghost", controlSize = "sm", enabled = heating,
       tooltip = noctalia.tr("temp.off"),
-      onClick = function() setTarget(p, h, 0) end }),
+      onClick = function() drafts[key] = nil; setTarget(p, h, 0) end }),
   })
   return ui.column({ key = "h-" .. h.name, gap = 2 }, { top, controls })
 end
