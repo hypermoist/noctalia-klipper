@@ -231,6 +231,25 @@ entry = "widget.luau"
   ]
 
   [[widget.setting]]
+  key = "temps_while_printing"
+  type = "bool"
+  label_key = "settings.temps_while_printing.label"
+  description_key = "settings.temps_while_printing.description"
+  default = true
+
+  [[widget.setting]]
+  key = "hotend_glyph"
+  type = "glyph"
+  label_key = "settings.hotend_glyph.label"
+  default = "flame"
+
+  [[widget.setting]]
+  key = "bed_glyph"
+  type = "glyph"
+  label_key = "settings.bed_glyph.label"
+  default = "layout-bottombar"
+
+  [[widget.setting]]
   key = "idle_display"
   type = "select"
   label_key = "settings.idle_display.label"

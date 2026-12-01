@@ -129,5 +129,9 @@
   "settings.stream_width.label": "Live stream width (px)",
   "settings.stream_width.description": "Frames are scaled down to this width before they reach Noctalia (never up). Memory is width × height × 4 bytes × 4 buffers, about 3.7 MB at 640×360.",
   "settings.stream_fps.label": "Live stream FPS cap",
-  "settings.stream_fps.description": "Upper limit for live frames; 0 uses the camera's own rate."
+  "settings.stream_fps.description": "Upper limit for live frames; 0 uses the camera's own rate.",
+  "settings.temps_while_printing.label": "Show temperatures while printing",
+  "settings.temps_while_printing.description": "Adds the hotend and bed temperature after the progress and time left.",
+  "settings.hotend_glyph.label": "Hotend icon",
+  "settings.bed_glyph.label": "Bed icon"
 }

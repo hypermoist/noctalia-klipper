@@ -29,18 +29,24 @@ local function target()
   return U.activePrinter(view), false
 end
 
-local function tempsText(p)
-  local parts = {}
+-- Hotend + bed as icon/temperature pairs; an icon turns primary while its heater has a target.
+local function tempNodes(p)
+  local nodes = {}
+  local glyphs = { extruder = cfg("hotend_glyph", "flame"), heater_bed = cfg("bed_glyph", "layout-bottombar") }
   for _, want in { "extruder", "heater_bed" } do
     for _, h in (p.heaters or {}) do
-      if h.name == want then table.insert(parts, U.formatTemp(h.temp)) end
+      if h.name == want then
+        table.insert(nodes, ui.row({ key = "t-" .. want, gap = 2, align = "center" }, {
+          ui.glyph({ name = glyphs[want], color = (h.target or 0) > 0 and "primary" or nil }),
+          ui.label({ text = U.formatTemp(h.temp) }),
+        }))
+      end
     end
   end
-  return table.concat(parts, " · ")
+  return nodes
 end
 
 local function idleText(p, mode)
-  if mode == "temps" then return tempsText(p) end
   if mode == "state" then return U.stateText(p) end
   if mode == "name" then return p.name end
   return ""
@@ -88,9 +94,7 @@ local function render()
       return
     end
     barWidget.setVisible(true)
-    barWidget.setGlyph("printer-off")
-    barWidget.setGlyphColor("on_surface_variant", "script")
-    barWidget.setText("")
+    barWidget.render(ui.row({ align = "center" }, { ui.glyph({ name = "printer-off", color = "on_surface_variant" }) }))
     barWidget.setTooltip(view and view.discovering and noctalia.tr("discovery.running") or noctalia.tr("state.none"))
     return
   end
@@ -104,30 +108,43 @@ local function render()
   end
   barWidget.setVisible(true)
 
-  local glyph = U.stateGlyph(p.state)
-  if glyph == "printer" then glyph = cfg("glyph", "printer") end
-  barWidget.setGlyph(glyph)
+  local items = {}
+  local function glyph(name, color)
+    table.insert(items, ui.glyph({ key = "g-" .. name, name = name, color = color }))
+  end
+  local function label(text, color)
+    if text ~= "" then table.insert(items, ui.label({ key = "l-" .. #items, text = text, color = color })) end
+  end
+  local function temps()
+    for _, n in tempNodes(p) do table.insert(items, n) end
+  end
 
-  local text
   if busy then
-    text = busyText(p, cfg("display", "progress"))
+    local mode = cfg("display", "progress")
+    if p.state == "paused" then
+      glyph("player-pause", "tertiary")
+    elseif mode == "icon" then
+      glyph(cfg("glyph", "printer"), "primary")
+    end
+    label(busyText(p, mode))
+    if cfg("temps_while_printing", true) then temps() end
   elseif offline then
-    text = ""
+    glyph(U.stateGlyph(p.state), "on_surface_variant")
   elseif p.state == "error" or p.state == "shutdown" then
-    text = U.stateText(p)
+    glyph("alert-triangle", "error")
+    label(U.stateText(p), "error")
   else
-    text = idleText(p, cfg("idle_display", "icon"))
+    local mode = cfg("idle_display", "icon")
+    if mode == "temps" and #(p.heaters or {}) > 0 then
+      temps()
+    else
+      glyph(cfg("glyph", "printer"))
+      label(idleText(p, mode))
+    end
   end
-  barWidget.setText(text)
 
-  local color = U.stateColor(p.state)
-  if color == "on_surface" then
-    barWidget.setGlyphColor("on_surface")
-    barWidget.setColor("on_surface")
-  else
-    barWidget.setGlyphColor(color, "script")
-    barWidget.setColor(busy and "on_surface" or color, busy and nil or "script")
-  end
+  local container = barWidget.isVertical() and ui.column or ui.row
+  barWidget.render(container({ gap = 6, align = "center" }, items))
   barWidget.setTooltip(tooltip(p))
 end
 
