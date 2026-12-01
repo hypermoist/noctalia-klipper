@@ -97,7 +97,7 @@ Then remove the `klipper` widget from your bar config.
 - **Auto-discovery**: finds Moonraker on the LAN through mDNS (`_moonraker._tcp`) plus a quick port scan of your local subnets (Docker and VPN interfaces are skipped). Runs at startup and from the radar button in the panel. Found printers are remembered.
 - **Manual printers**: add `http://voron.local:7125` or `Name=http://192.168.1.50:7125` entries under *Printers* in the plugin settings. No port means 7125.
 - **Bar chip**: progress and time left while printing; icon, temperatures, state or name when idle. Click opens the panel; right click or scroll steps through printers. Each chip can be pinned to one printer (*Printer* widget setting), so several printers can sit on the bar side by side.
-- **Panel**: printer picker, live webcam (cameras come from Moonraker's webcam config, with flip and rotation applied and the real frame aspect ratio), job card with the G-code thumbnail, elapsed / remaining / done-at / layer, heaters and part fan, Pause / Resume / Cancel / E-stop (destructive actions ask for a second click), Firmware restart when the printer is shut down, a link to the web UI.
+- **Panel**: printer picker, live webcam (cameras come from Moonraker's webcam config, with flip and rotation applied and the real frame aspect ratio), job card with the G-code thumbnail, elapsed / remaining / done-at / layer, heaters and part fan with **temperature controls** (slider, ±5° and off per heater, plus PLA / PETG / ABS presets and Cool down; the slider range is each heater's `max_temp` from your Klipper config), Pause / Resume / Cancel / E-stop (destructive actions ask for a second click), Firmware restart when the printer is shut down, a link to the web UI.
 - **Desktop tile**: webcam plus job status, optionally only while printing.
 - **Notifications**: print complete, cancelled, error / shutdown, printer lost mid-print (and print start, off by default).
 
@@ -125,6 +125,8 @@ Then remove the `klipper` widget from your bar config.
 | Live stream width | 640 px | frames are decoded at or below this width |
 | Live stream FPS cap | 30 | 0 = the camera's own rate |
 | Snapshot refresh | 300 ms | snapshot mode only |
+| Temperature presets | PLA=200/60, PETG=240/80, ABS=250/100 | `Name=hotend/bed`, one per entry |
+| Temperature controls | on | hide the sliders and presets if you only want to watch |
 
 ## IPC
 
@@ -133,6 +135,9 @@ noctalia msg plugin hypermist/klipper:service all discover
 noctalia msg plugin hypermist/klipper:service all select sv08      # name, host or URL
 noctalia msg plugin hypermist/klipper:service all next|prev|refresh
 noctalia msg plugin hypermist/klipper:service all pause|resume|cancel
+noctalia msg plugin hypermist/klipper:service all temp hotend 210      # or: temp bed 60, temp chamber 45
+noctalia msg plugin hypermist/klipper:service all preheat PETG         # a preset by name
+noctalia msg plugin hypermist/klipper:service all cooldown
 noctalia msg plugin hypermist/klipper:service all dump              # writes view.json to the data dir
 noctalia msg panel-toggle hypermist/klipper:panel
 ```

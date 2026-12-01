@@ -323,9 +323,11 @@ local function fetchPrinterMeta(rec, now)
       local h = body and body.result and body.result.status and body.result.status.heaters
       if not (h and h.available_heaters) then return false end
       local names, seen = {}, {}
+      rec.heaterControl = {}
       for _, n in h.available_heaters do
         table.insert(names, n)
         seen[n] = true
+        rec.heaterControl[n] = true
       end
       if cfg("show_sensors", false) then
         for _, n in (h.available_sensors or {}) do
@@ -341,6 +343,22 @@ local function fetchPrinterMeta(rec, now)
       return true
     end },
   }
+  -- Heater limits come from the (large) parsed config, so they are read once per printer.
+  if not rec.limitsLoaded then
+    table.insert(steps, { "/printer/objects/query?configfile=settings", function(body)
+      local settings = body and body.result and body.result.status and body.result.status.configfile and body.result.status.configfile.settings
+      if not settings then return false end
+      local limits = {}
+      for name, sec in settings do
+        if type(sec) == "table" and tonumber(sec.max_temp) then
+          limits[name] = { min = tonumber(sec.min_temp) or 0, max = tonumber(sec.max_temp) }
+        end
+      end
+      rec.heaterLimits = limits
+      rec.limitsLoaded = true
+      return true
+    end })
+  end
 
   local function step(i)
     if rec.metaInflight ~= started then return end -- superseded by a newer run
@@ -411,12 +429,16 @@ local function applyStatus(rec, status)
   for _, name in rec.heaterNames do
     local h = status[name]
     if h and h.temperature ~= nil then
+      local lim = rec.heaterLimits and rec.heaterLimits[name]
+      local fallbackMax = (name == "heater_bed") and 120 or (string.find(name, "^extruder") and 300 or 100)
       table.insert(heaters, {
         name = name,
         label = U.heaterLabel(name),
         temp = tonumber(h.temperature) or 0,
         target = tonumber(h.target) or 0,
         power = tonumber(h.power) or 0,
+        settable = rec.heaterControl ~= nil and rec.heaterControl[name] == true,
+        max = lim and lim.max or fallbackMax,
       })
     end
   end
@@ -577,6 +599,49 @@ local function runAction(id, action)
   end)
 end
 
+-- "heater_generic chamber" -> "chamber"; extruder / heater_bed keep their names.
+local function heaterParam(name)
+  return string.match(name, "^%S+%s+(%S+)$") or name
+end
+
+local function runGcode(rec, script, label)
+  setAction(noctalia.tr("action.sending", { action = label, printer = rec.name }))
+  postJson(rec.url .. "/printer/gcode/script?script=" .. noctalia.string.urlEncode(script), function(r, body)
+    if r.ok and r.status == 200 then
+      setAction(noctalia.tr("action.done", { action = label, printer = rec.name }))
+    else
+      local msg = errorMessage(r, body)
+      setAction(noctalia.tr("action.failed", { action = label, error = msg }))
+      noctalia.notifyError(noctalia.tr("action.failed", { action = label, error = rec.name }), msg)
+    end
+    rec.nextPoll = 0
+  end)
+end
+
+-- targets: { [heater object name] = celsius }
+local function setTemps(id, targets, label)
+  local rec = records[id or store.active]
+  if not rec then return end
+  local lines = {}
+  for name, target in targets do
+    local t = math.floor((tonumber(target) or 0) + 0.5)
+    if rec.heaterControl and rec.heaterControl[name] and t >= 0 then
+      table.insert(lines, string.format("SET_HEATER_TEMPERATURE HEATER=%s TARGET=%d", heaterParam(name), t))
+    end
+  end
+  if #lines == 0 then return end
+  table.sort(lines)
+  runGcode(rec, table.concat(lines, "\n"), label)
+end
+
+local function cooldown(id)
+  local rec = records[id or store.active]
+  if not rec or not rec.heaterControl then return end
+  local targets = {}
+  for name in rec.heaterControl do targets[name] = 0 end
+  setTemps(id, targets, noctalia.tr("action.cooldown"))
+end
+
 local function selectPrinter(id)
   if not records[id] then return end
   store.active = id
@@ -619,6 +684,11 @@ local function handle(cmd)
   elseif op == "refresh" then refreshAll()
   elseif op == "forget" then forget(cmd.id)
   elseif op == "action" then runAction(cmd.id, cmd.action)
+  elseif op == "set_temp" then
+    setTemps(cmd.id, { [cmd.heater] = cmd.target }, noctalia.tr("action.set_temp", { heater = U.heaterLabel(cmd.heater), target = tostring(cmd.target) }))
+  elseif op == "preset" then
+    setTemps(cmd.id, cmd.targets or {}, noctalia.tr("action.preset", { name = cmd.name or "" }))
+  elseif op == "cooldown" then cooldown(cmd.id)
   end
 end
 
@@ -698,6 +768,25 @@ function onIpc(event, payload)
       end
     end
     return "no printer matches '" .. payload .. "'"
+  elseif event == "cooldown" then
+    cooldown(store.active)
+  elseif event == "temp" then
+    -- temp <hotend|bed|heater name> <celsius>
+    local which, value = string.match(payload, "^(%S+)%s+(%d+)$")
+    local names = { hotend = "extruder", bed = "heater_bed" }
+    if not which then return "usage: temp <hotend|bed|heater> <celsius>" end
+    setTemps(store.active, { [names[which] or which] = tonumber(value) }, noctalia.tr("action.set_temp", { heater = U.heaterLabel(names[which] or which), target = value }))
+  elseif event == "preheat" then
+    for _, entry in (cfg("temperature_presets", {}) or {}) do
+      local name, hot, bed = string.match(entry, "^%s*([^=]-)%s*=%s*(%d+)%s*/?%s*(%d*)%s*$")
+      if name and string.lower(name) == string.lower(payload) then
+        local targets = { extruder = tonumber(hot) }
+        if bed ~= "" then targets.heater_bed = tonumber(bed) end
+        setTemps(store.active, targets, noctalia.tr("action.preset", { name = name }))
+        return "preheating " .. name
+      end
+    end
+    return "no preset named '" .. payload .. "'"
   elseif event == "dump" then
     -- debugging aid: writes the published view to <data dir>/view.json
     noctalia.writeFile(dataDir .. "/view.json", noctalia.json.encode(noctalia.state.get(U.STATE_KEY), true))

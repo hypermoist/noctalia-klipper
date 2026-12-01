@@ -272,18 +272,127 @@ local function jobSection(p)
   return ui.column({ gap = 8, padding = 12, fill = "surface_container", radius = 12 }, children)
 end
 
+-- Temperature targets: a value the user just set (or is dragging) wins over the polled
+-- target for a few seconds, so the controls answer at once.
+local PENDING_MS = 6000
+local pendingTarget = {} -- "printer|heater" -> { value, at }
+local dragging = {} -- "printer|heater" -> value while a slider is held
+
+local function controlsAllowed(p)
+  local st = p.state
+  return st == "standby" or st == "printing" or st == "paused" or st == "complete" or st == "cancelled" or st == "ready"
+end
+
+local function shownTarget(p, h)
+  local key = p.id .. "|" .. h.name
+  if dragging[key] then return dragging[key] end
+  local pend = pendingTarget[key]
+  if pend then
+    if noctalia.nowMs() - pend.at < PENDING_MS and math.abs((h.target or 0) - pend.value) > 0.5 then
+      return pend.value
+    end
+    pendingTarget[key] = nil
+  end
+  return h.target or 0
+end
+
+local function setTarget(p, h, value)
+  value = math.clamp(math.floor(value + 0.5), 0, h.max or 300)
+  pendingTarget[p.id .. "|" .. h.name] = { value = value, at = noctalia.nowMs() }
+  U.send({ op = "set_temp", id = p.id, heater = h.name, target = value })
+  render()
+end
+
+local function heaterRow(p, h, allowed)
+  local target = shownTarget(p, h)
+  local heating = target > 0
+  local pct = heating and math.clamp((h.temp or 0) / target, 0, 1) or 0
+  local top = ui.row({ gap = 8, align = "center" }, U.kids(
+    ui.glyph({ name = heating and "flame" or "temperature", size = 16, color = heating and "primary" or "on_surface_variant" }),
+    ui.label({ text = h.label, fontSize = 13, flexGrow = 1 }),
+    heating and ui.progress({ progress = pct, width = 70, height = 4, radius = 2 }) or nil,
+    ui.label({ text = U.formatTempPair({ temp = h.temp, target = target }), fontSize = 13, fontWeight = "bold" })
+  ))
+  if not (h.settable and allowed and cfg("show_temp_controls", true)) then
+    return ui.column({ key = "h-" .. h.name, gap = 4 }, { top })
+  end
+  local key = p.id .. "|" .. h.name
+  local step = cfg("temp_step", 5)
+  local controls = ui.row({ gap = 4, align = "center" }, {
+    ui.button({ glyph = "minus", variant = "ghost", controlSize = "sm", enabled = target > 0,
+      tooltip = noctalia.tr("temp.down", { step = tostring(step) }),
+      onClick = function() setTarget(p, h, target - step) end }),
+    ui.slider({
+      key = "s-" .. key, min = 0, max = h.max or 300, step = 1, value = target, controlSize = "sm", flexGrow = 1,
+      onChange = function(v)
+        dragging[key] = math.floor((tonumber(v) or 0) + 0.5)
+        render()
+      end,
+      onDragEnd = function(v)
+        local value = tonumber(v) or dragging[key] or target
+        dragging[key] = nil
+        setTarget(p, h, value)
+      end,
+    }),
+    ui.button({ glyph = "plus", variant = "ghost", controlSize = "sm", enabled = target < (h.max or 300),
+      tooltip = noctalia.tr("temp.up", { step = tostring(step) }),
+      onClick = function() setTarget(p, h, (target > 0 and target or math.max(0, math.floor(h.temp or 0) - (h.temp or 0) % step)) + step) end }),
+    ui.button({ glyph = "power", variant = heating and "outline" or "ghost", controlSize = "sm", enabled = heating,
+      tooltip = noctalia.tr("temp.off"),
+      onClick = function() setTarget(p, h, 0) end }),
+  })
+  return ui.column({ key = "h-" .. h.name, gap = 2 }, { top, controls })
+end
+
+-- "PLA=200/60" -> { name = "PLA", extruder = 200, bed = 60 }
+local function parsePresets()
+  local list = {}
+  for _, entry in (cfg("temperature_presets", {}) or {}) do
+    local name, hot, bed = string.match(entry, "^%s*([^=]-)%s*=%s*(%d+)%s*/?%s*(%d*)%s*$")
+    if name and name ~= "" then
+      table.insert(list, { name = name, extruder = tonumber(hot), bed = tonumber(bed) })
+    end
+  end
+  return list
+end
+
+local function presetRow(p)
+  local buttons = {}
+  for _, pr in parsePresets() do
+    local tip = pr.bed and string.format("%d° / %d°", pr.extruder, pr.bed) or string.format("%d°", pr.extruder)
+    table.insert(buttons, ui.button({
+      key = "preset-" .. pr.name, text = pr.name, variant = "outline", controlSize = "sm", flexGrow = 1, tooltip = tip,
+      onClick = function()
+        local targets = { extruder = pr.extruder }
+        if pr.bed then targets.heater_bed = pr.bed end
+        for name, value in targets do
+          pendingTarget[p.id .. "|" .. name] = { value = value, at = noctalia.nowMs() }
+        end
+        U.send({ op = "preset", id = p.id, name = pr.name, targets = targets })
+        render()
+      end,
+    }))
+  end
+  table.insert(buttons, ui.button({
+    key = "preset-cool", text = noctalia.tr("action.cooldown"), glyph = "temperature-snow", variant = "ghost", controlSize = "sm",
+    tooltip = noctalia.tr("temp.cooldown_tip"),
+    onClick = function()
+      for _, h in (p.heaters or {}) do
+        if h.settable then pendingTarget[p.id .. "|" .. h.name] = { value = 0, at = noctalia.nowMs() } end
+      end
+      U.send({ op = "cooldown", id = p.id })
+      render()
+    end,
+  }))
+  return ui.row({ gap = 6 }, buttons)
+end
+
 local function heaterSection(p)
   if not p.heaters or #p.heaters == 0 then return nil end
+  local allowed = controlsAllowed(p)
   local rows = {}
   for _, h in p.heaters do
-    local heating = (h.target or 0) > 0
-    local pct = heating and math.clamp((h.temp or 0) / h.target, 0, 1) or 0
-    table.insert(rows, ui.row({ key = "h-" .. h.name, gap = 8, align = "center" }, U.kids(
-      ui.glyph({ name = heating and "flame" or "temperature", size = 16, color = heating and "primary" or "on_surface_variant" }),
-      ui.label({ text = h.label, fontSize = 13, flexGrow = 1 }),
-      heating and ui.progress({ progress = pct, width = 70, height = 4, radius = 2 }) or nil,
-      ui.label({ text = U.formatTempPair(h), fontSize = 13, fontWeight = "bold" })
-    )))
+    table.insert(rows, heaterRow(p, h, allowed))
   end
   if p.fan and p.fan > 0 then
     table.insert(rows, ui.row({ gap = 8, align = "center" }, {
@@ -292,7 +401,10 @@ local function heaterSection(p)
       ui.label({ text = string.format("%d%%", math.floor(p.fan * 100 + 0.5)), fontSize = 13, fontWeight = "bold" }),
     }))
   end
-  return ui.column({ gap = 8, padding = 12, fill = "surface_container", radius = 12 }, rows)
+  if allowed and cfg("show_temp_controls", true) then
+    table.insert(rows, presetRow(p))
+  end
+  return ui.column({ gap = 10, padding = 12, fill = "surface_container", radius = 12 }, rows)
 end
 
 local function actionButton(p, action, glyph, variant)

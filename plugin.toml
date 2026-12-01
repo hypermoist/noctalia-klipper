@@ -161,6 +161,29 @@ default = ""
 advanced = true
 
 [[setting]]
+key = "show_temp_controls"
+type = "bool"
+label_key = "settings.show_temp_controls.label"
+description_key = "settings.show_temp_controls.description"
+default = true
+
+[[setting]]
+key = "temperature_presets"
+type = "string_list"
+label_key = "settings.temperature_presets.label"
+description_key = "settings.temperature_presets.description"
+default = ["PLA=200/60", "PETG=240/80", "ABS=250/100"]
+
+[[setting]]
+key = "temp_step"
+type = "int"
+label_key = "settings.temp_step.label"
+default = 5
+min = 1
+max = 25
+advanced = true
+
+[[setting]]
 key = "show_thumbnail"
 type = "bool"
 label_key = "settings.show_thumbnail.label"

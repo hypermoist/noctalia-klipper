@@ -133,5 +133,17 @@
   "settings.temps_while_printing.label": "Show temperatures while printing",
   "settings.temps_while_printing.description": "Adds the hotend and bed temperature after the progress and time left.",
   "settings.hotend_glyph.label": "Hotend icon",
-  "settings.bed_glyph.label": "Bed icon"
+  "settings.bed_glyph.label": "Bed icon",
+  "action.cooldown": "Cool down",
+  "action.set_temp": "{heater} → {target}°",
+  "action.preset": "Preheat {name}",
+  "temp.up": "+{step}°",
+  "temp.down": "−{step}°",
+  "temp.off": "Turn this heater off",
+  "temp.cooldown_tip": "Turn every heater off",
+  "settings.show_temp_controls.label": "Temperature controls",
+  "settings.show_temp_controls.description": "Sliders, ±buttons and presets for the heaters in the panel (shown while Klipper is ready).",
+  "settings.temperature_presets.label": "Temperature presets",
+  "settings.temperature_presets.description": "One per entry as Name=hotend/bed, e.g. PLA=200/60. Leave out the bed part to only set the hotend.",
+  "settings.temp_step.label": "± button step (°C)"
 }
