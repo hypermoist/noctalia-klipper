@@ -16,7 +16,7 @@ license = "MIT"
 icon = "printer"
 description = "Klipper / Moonraker 3D printers in the bar: print progress, ETA, temperatures, webcam preview, pause/resume/cancel, and LAN auto-discovery for multiple printers."
 tags = ["bar", "panel", "desktop", "service", "shortcut", "3d-printing", "klipper", "moonraker", "webcam", "hardware"]
-dependencies = ["python3", "xdg-open"]
+dependencies = ["python3", "libjpeg-turbo", "xdg-open"]
 
 # ---------------------------------------------------------------- printers
 
@@ -93,6 +93,37 @@ type = "bool"
 label_key = "settings.panel_webcam.label"
 description_key = "settings.panel_webcam.description"
 default = true
+
+[[setting]]
+key = "webcam_mode"
+type = "select"
+label_key = "settings.webcam_mode.label"
+description_key = "settings.webcam_mode.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.webcam_mode.options.auto" },
+  { value = "stream", label_key = "settings.webcam_mode.options.stream" },
+  { value = "snapshot", label_key = "settings.webcam_mode.options.snapshot" },
+]
+
+[[setting]]
+key = "stream_width"
+type = "int"
+label_key = "settings.stream_width.label"
+description_key = "settings.stream_width.description"
+default = 640
+min = 320
+max = 1920
+step = 32
+
+[[setting]]
+key = "stream_fps"
+type = "int"
+label_key = "settings.stream_fps.label"
+description_key = "settings.stream_fps.description"
+default = 30
+min = 0
+max = 60
 
 [[setting]]
 key = "webcam_refresh_ms"

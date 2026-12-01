@@ -5,6 +5,9 @@ local U = require("./lib/util.luau")
 local Cam = require("./lib/webcam.luau")
 
 local view = noctalia.state.get(U.STATE_KEY)
+local stream = Cam.Stream.new()
+local streamFailed = {}
+local useStream = false
 local cam = Cam.new("desk-" .. U.slug(tostring(noctalia.nowMs()) .. tostring(math.random(1, 1e9))))
 
 local function cfg(key, fallback)
@@ -33,12 +36,14 @@ local function wantCam(p)
 end
 
 local setWanted
+local interval
 local function render()
   local p = target()
   local width = cfg("width", 320)
   if not p then
     cam:setUrl(nil)
-    setWanted(false)
+    stream:clear()
+    setWanted(0)
     desktopWidget.render(ui.column({ gap = 6, padding = 12, align = "center", fill = "surface/0.8", radius = 14, width = width }, {
       ui.glyph({ name = "printer-off", size = 28, color = "on_surface_variant" }),
       ui.label({ text = noctalia.tr("state.none"), color = "on_surface_variant", fontSize = 12 }),
@@ -47,16 +52,27 @@ local function render()
   end
 
   local c = wantCam(p)
-  cam:setUrl(c and c.snapshot or nil)
-  setWanted(c ~= nil)
+  local mode = cfg("webcam_mode", "auto")
+  useStream = c ~= nil and mode ~= "snapshot" and Cam.Stream.supported(c) and not (mode == "auto" and streamFailed[c.stream])
+  if useStream then
+    stream:setSource(c, cfg("stream_width", 640), cfg("stream_fps", 30))
+    cam:setUrl(nil)
+    setWanted(1000)
+  else
+    stream:clear()
+    cam:setUrl(c and c.snapshot or nil)
+    setWanted(c and interval() or 0)
+  end
   local children = {}
   if c then
     local inner = width - 16
     local rot = (c.rotation or 0) % 360
-    local aspect = cam.aspect or (c.aspect or (4 / 3))
+    local aspect = (useStream and stream:aspect()) or cam.aspect or (c.aspect or (4 / 3))
     if rot == 90 or rot == 270 then aspect = 1 / aspect end
     local h = math.floor(inner / aspect + 0.5)
-    if cam.path then
+    if useStream then
+      table.insert(children, stream:node({ width = inner, height = h, radius = 10, flipH = c.flipH, flipV = c.flipV, rotation = rot }))
+    elseif cam.path then
       table.insert(children, cam:node({ width = inner, height = h, radius = 10, flipH = c.flipH, flipV = c.flipV, rotation = rot }))
     else
       local status = cam:status()
@@ -100,20 +116,32 @@ noctalia.state.watch(U.STATE_KEY, function(v)
   render()
 end)
 
-local function interval()
+function interval()
   return math.max(250, cfg("desktop_webcam_refresh_ms", 1000))
 end
 
 -- The service ticks CAM_TICK_KEY while some entry asks for webcam frames.
 local wanted = nil
-function setWanted(on)
-  if on == wanted then return end
-  wanted = on
-  noctalia.state.set(U.CAM_WANT_PREFIX .. "desktop", on and interval() or 0)
+function setWanted(ms)
+  if ms == wanted then return end
+  wanted = ms
+  noctalia.state.set(U.CAM_WANT_PREFIX .. "desktop", ms)
 end
 
 noctalia.state.watch(U.CAM_TICK_KEY, function()
-  if wanted then cam:tick(interval() - 20, render) end
+  if not wanted or wanted == 0 then return end
+  if useStream then
+    local changed = stream:poll()
+    if stream:state() == "error" and cfg("webcam_mode", "auto") == "auto" then
+      local p = target()
+      local c = p and wantCam(p)
+      if c then streamFailed[c.stream] = true end
+      changed = true
+    end
+    if changed then render() end
+  else
+    cam:tick(interval() - 20, render)
+  end
 end)
 
 function onExit()

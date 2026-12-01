@@ -177,4 +177,137 @@ function Cam:cleanup()
   self.inflight = false
 end
 
+---------------------------------------------------------------- live stream
+
+-- Live MJPEG through camstream.py + ui.pixelStream: frames go ffmpeg -> shared memory
+-- -> GPU without touching disk or Luau. One companion per camera, shared by every view;
+-- it starts on demand and exits on its own once nothing is watching.
+local Stream = {}
+Stream.__index = Stream
+Cam.Stream = Stream
+
+local SPAWN_COOLDOWN_MS = 4000
+local HEARTBEAT_STALE_S = 7
+local toolCache = {}
+
+local function hasTool(name)
+  if toolCache[name] == nil then toolCache[name] = noctalia.commandExists(name) end
+  return toolCache[name]
+end
+
+-- Stream frames arrive unrotated; flip/rotation are applied when painting (aspect is the raw frame's).
+-- Only MJPEG services have a stream ffmpeg can read; WebRTC/HLS/iframe cameras use snapshots.
+function Stream.supported(c)
+  if not c or not string.find(c.stream or "", "^https?://") then return false end
+  local svc = string.lower(c.service or "")
+  if svc ~= "" and not string.find(svc, "mjpeg") and svc ~= "manual" then return false end
+  return hasTool("python3") and (Stream.hasTurbo() or hasTool("ffmpeg"))
+end
+
+local turbo = nil
+function Stream.hasTurbo()
+  if turbo == nil then
+    turbo = false
+    for _, dir in { "/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/run/current-system/sw/lib" } do
+      if noctalia.fileExists(dir .. "/libturbojpeg.so.0") then turbo = true break end
+    end
+  end
+  return turbo
+end
+
+function Stream.new()
+  return setmetatable({ key = nil, sock = nil, statusPath = nil, status = nil, lastSpawn = 0, args = nil }, Stream)
+end
+
+function Stream:setSource(c, width, fps)
+  local key = table.concat({ c.stream, tostring(width), tostring(fps) }, "|")
+  local slug = (function(str)
+    local h = 5381
+    for i = 1, #str do h = (h * 33 + string.byte(str, i)) % 4294967296 end
+    return string.format("%08x", h)
+  end)(key)
+  if slug == self.key then return end
+  local dir = noctalia.pluginDataDir()
+  self.key = slug
+  self.sock = dir .. "/stream-" .. slug .. ".sock"
+  self.statusPath = dir .. "/stream-" .. slug .. ".json"
+  self.status = nil
+  self.lastSpawn = 0
+  self.args = {
+    "python3", "-I", noctalia.pluginDir() .. "/camstream.py",
+    "--socket", self.sock, "--status", self.statusPath, "--url", c.stream,
+    "--width", tostring(width), "--fps", tostring(fps),
+  }
+end
+
+function Stream:clear()
+  self.key = nil
+  self.status = nil
+end
+
+-- Reads the companion heartbeat and (re)starts the companion when it is not running.
+-- Returns true when what the view should show changed.
+function Stream:poll()
+  if not self.key then return false end
+  local function signature()
+    return self:state() .. ":" .. tostring(self:aspect()) .. ":" .. string.format("%.0f", self:fps())
+  end
+  local before = signature()
+  local raw = noctalia.readFile(self.statusPath)
+  local st = nil
+  if raw then
+    local ok, decoded = pcall(noctalia.json.decode, raw)
+    if ok and type(decoded) == "table" then st = decoded end
+  end
+  if st and os.time() - (tonumber(st.ts) or 0) > HEARTBEAT_STALE_S then st = nil end
+  self.status = st
+  if not st then
+    local now = noctalia.nowMs()
+    if now - self.lastSpawn > SPAWN_COOLDOWN_MS then
+      self.lastSpawn = now
+      noctalia.runAsync(self.args) -- detached: the companion outlives this entry and exits when idle
+    end
+  end
+  return before ~= signature()
+end
+
+-- "starting" | "connecting" | "streaming" | "error"
+function Stream:state()
+  local st = self.status
+  if not st then return "starting" end
+  if st.state == "streaming" then return "streaming" end
+  if st.error and st.error ~= "" then return "error" end
+  return "connecting"
+end
+
+function Stream:error()
+  return self.status and self.status.error or ""
+end
+
+function Stream:fps()
+  return self.status and tonumber(self.status.fps) or 0
+end
+
+function Stream:aspect()
+  local st = self.status
+  if st and (st.width or 0) > 0 and (st.height or 0) > 0 then return st.width / st.height end
+  return nil
+end
+
+--   o = { width, height, radius, flipH, flipV, rotation, onClick, tooltip }
+function Stream:node(o)
+  local rot = (o.rotation or 0) % 360
+  local iw, ih = o.width, o.height
+  if rot == 90 or rot == 270 then iw, ih = o.height, o.width end
+  return ui.column({
+    width = o.width, height = o.height, radius = o.radius, clip = true, align = "center", justify = "center",
+    fill = "#000000", onClick = o.onClick, tooltip = o.tooltip,
+  }, {
+    ui.pixelStream({
+      key = self.sock, path = self.sock, width = iw, height = ih, radius = o.radius, fit = "cover",
+      scaleX = o.flipH and -1 or 1, scaleY = o.flipV and -1 or 1, rotation = rot,
+    }),
+  })
+end
+
 return Cam

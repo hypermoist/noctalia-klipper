@@ -13,7 +13,14 @@ Klipper / Moonraker 3D printers in Noctalia: a bar chip with print progress and 
 
 ## Webcam
 
-Snapshots are polled from each camera's `snapshot_url` (`/webcam/?action=snapshot` for crowsnest / mjpg-streamer / ustreamer). Relative URLs resolve against the printer host on port 80, as Mainsail and Fluidd do; change that with *Webcam base URL*. Frames only download while the panel or a desktop tile is showing a camera, and they are double-buffered so swapping frames never flickers.
+**Live mode** (default when possible): `camstream.py` reads the camera's MJPEG stream (`?action=stream`), decodes each frame with libturbojpeg straight at preview size (a 1280×720 camera is decoded at 640×360 in one step), and hands the frames to Noctalia's `ui.pixelStream` through shared memory. Nothing is written to disk and no frame data passes through Luau. On the test printers this runs at the camera's full rate (15 fps) with about 22 MB for the companion and ~4% of a core for Noctalia.
+
+- One companion per camera, shared by the panel and the desktop tile.
+- The camera is only read while something shows it; the companion exits ~20 s after the last view closes.
+- Memory is `width × height × 4 bytes × 4 buffers` (≈3.7 MB at 640×360) plus the Python process; lower *Live stream width* to shrink it.
+- Without libturbojpeg it uses ffmpeg (≈50 MB more). WebRTC / HLS cameras, or a stream that fails, fall back to snapshots automatically.
+
+**Snapshot mode** polls `snapshot_url`, double-buffered so frame swaps never flicker. Relative camera URLs resolve against the printer host on port 80, as Mainsail and Fluidd do; change that with *Webcam base URL*.
 
 ## Settings worth knowing
 
@@ -24,7 +31,10 @@ Snapshots are polled from each camera's `snapshot_url` (`/webcam/?action=snapsho
 | Discovery subnets | auto | e.g. `10.0.0.0/24` when the printers live elsewhere |
 | Moonraker API key | empty | only for Moonraker setups that require one |
 | Refresh interval | 3 s | selected printer; the others refresh every 15 s |
-| Panel webcam refresh | 300 ms | |
+| Webcam mode | Auto | Auto / Live stream / Snapshots |
+| Live stream width | 640 px | frames are decoded at or below this width |
+| Live stream FPS cap | 30 | 0 = the camera's own rate |
+| Snapshot refresh | 300 ms | snapshot mode only |
 
 ## IPC
 
@@ -39,4 +49,4 @@ noctalia msg panel-toggle hypermist/klipper:panel
 
 ## Requirements
 
-`python3` (standard library only) for discovery, `avahi-browse` optionally for mDNS, `xdg-open` for the web UI and stream links.
+`python3` (standard library only) for discovery and the live webcam, `libjpeg-turbo` for live decoding (or `ffmpeg`), `avahi-browse` optionally for mDNS, `xdg-open` for the web UI and stream links.

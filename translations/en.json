@@ -1,6 +1,5 @@
 {
   "title": "Klipper",
-
   "state.none": "No printers",
   "state.unknown": "Unknown",
   "state.connecting": "Connecting…",
@@ -16,11 +15,9 @@
   "state.shutdown": "Shutdown",
   "state.startup": "Starting up",
   "state.disconnected": "Klippy disconnected",
-
   "heater.extruder": "Hotend",
   "heater.extruder_n": "Hotend {n}",
   "heater.bed": "Bed",
-
   "label.file": "File",
   "label.progress": "Progress",
   "label.elapsed": "Elapsed",
@@ -29,14 +26,12 @@
   "label.layer": "Layer",
   "label.message": "Message",
   "label.fan": "Part fan",
-
   "button.discover": "Discover printers on the network",
   "button.web_ui": "Open web interface",
   "button.settings": "Settings",
   "button.close": "Close",
   "button.forget": "Forget this discovered printer",
   "button.confirm": "Confirm {action}?",
-
   "action.pause": "Pause",
   "action.resume": "Resume",
   "action.cancel": "Cancel",
@@ -46,7 +41,6 @@
   "action.sending": "{action} → {printer}…",
   "action.done": "{action} sent to {printer}",
   "action.failed": "{action} failed: {error}",
-
   "webcam.none": "No webcam configured in Moonraker",
   "webcam.loading": "Connecting to webcam…",
   "webcam.offline": "Webcam not responding\n{url}",
@@ -55,26 +49,21 @@
   "webcam.pause": "Pause webcam",
   "webcam.resume": "Resume webcam",
   "webcam.open_stream": "Open the live stream in a browser",
-
   "discovery.running": "Searching the network for printers…",
   "discovery.failed": "Network discovery failed (see the Noctalia log)",
   "discovery.no_python": "Discovery needs python3",
   "discovery.found.one": "Found 1 printer ({new} new)",
   "discovery.found.other": "Found {count} printers ({new} new)",
-
   "empty.title": "No printers yet",
   "empty.body": "Search the network for Moonraker, or add printer URLs such as http://voron.local:7125 in the plugin settings.",
-
   "error.unreachable": "Moonraker is unreachable",
   "error.unauthorized": "Moonraker rejected the request; set an API key in the plugin settings",
   "error.timeout": "Request timed out",
-
   "notify.complete": "{printer}: print complete",
   "notify.cancelled": "{printer}: print cancelled",
   "notify.started": "{printer}: print started",
   "notify.error": "{printer}: printer error",
   "notify.offline": "{printer} went offline mid-print",
-
   "settings.printers.label": "Printers",
   "settings.printers.description": "Moonraker URLs, one per entry: http://voron.local:7125 or Name=http://192.168.1.50:7125. A missing port means 7125. Discovered printers are added alongside these.",
   "settings.auto_discover.label": "Discover printers at startup",
@@ -93,8 +82,8 @@
   "settings.show_sensors.description": "List temperature_sensor and temperature_fan readings (chamber, MCU, host) next to the heaters.",
   "settings.panel_webcam.label": "Webcam in the panel",
   "settings.panel_webcam.description": "Show the printer webcam while the panel is open. Cameras come from Moonraker's webcam configuration.",
-  "settings.webcam_refresh_ms.label": "Panel webcam refresh (ms)",
-  "settings.webcam_refresh_ms.description": "Delay between snapshot requests while the panel is open. Lower is smoother but uses more bandwidth.",
+  "settings.webcam_refresh_ms.label": "Snapshot refresh (ms)",
+  "settings.webcam_refresh_ms.description": "Delay between snapshot requests in snapshot mode.",
   "settings.webcam_max_height.label": "Panel webcam max height",
   "settings.webcam_origin.label": "Webcam base URL",
   "settings.webcam_origin.description": "Base for relative webcam URLs. Empty uses the printer host on port 80 (how Mainsail and Fluidd serve /webcam/).",
@@ -106,7 +95,6 @@
   "settings.notify_on_complete.label": "Notify when a print completes or is cancelled",
   "settings.notify_on_error.label": "Notify on printer errors and shutdowns",
   "settings.notify_on_start.label": "Notify when a print starts",
-
   "settings.printer.label": "Printer",
   "settings.printer.description": "Pin to one printer by name, host or URL. Empty follows the printer selected in the panel.",
   "settings.glyph.label": "Icon",
@@ -125,10 +113,21 @@
   "settings.idle_display.options.name": "Printer name",
   "settings.hide_when_idle.label": "Hide when idle",
   "settings.hide_when_offline.label": "Hide when offline",
-
   "settings.show_webcam.label": "Show webcam",
   "settings.webcam_only_while_printing.label": "Webcam only while printing",
   "settings.desktop_webcam_refresh_ms.label": "Webcam refresh (ms)",
   "settings.desktop_webcam_refresh_ms.description": "Delay between snapshots on the desktop tile.",
-  "settings.width.label": "Width"
+  "settings.width.label": "Width",
+  "webcam.live_fps": "live · {fps} fps",
+  "webcam.connecting": "connecting…",
+  "webcam.snapshot_mode": "snapshots",
+  "settings.webcam_mode.label": "Webcam mode",
+  "settings.webcam_mode.description": "Live reads the camera's MJPEG stream and decodes it at preview size straight into shared memory (libturbojpeg, or ffmpeg as a fallback); nothing is written to disk. Snapshots polls still images. Auto uses live when possible and falls back to snapshots.",
+  "settings.webcam_mode.options.auto": "Auto",
+  "settings.webcam_mode.options.stream": "Live stream",
+  "settings.webcam_mode.options.snapshot": "Snapshots",
+  "settings.stream_width.label": "Live stream width (px)",
+  "settings.stream_width.description": "Frames are scaled down to this width before they reach Noctalia (never up). Memory is width × height × 4 bytes × 4 buffers, about 3.7 MB at 640×360.",
+  "settings.stream_fps.label": "Live stream FPS cap",
+  "settings.stream_fps.description": "Upper limit for live frames; 0 uses the camera's own rate."
 }

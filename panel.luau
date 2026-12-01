@@ -15,6 +15,10 @@ local NEEDS_CONFIRM = { cancel = true, estop = true, firmware_restart = true, re
 local view = noctalia.state.get(U.STATE_KEY)
 local isOpen = false
 local cam = Cam.new("panel")
+local stream = Cam.Stream.new()
+local streamFailed = {} -- stream url -> true: fell back to snapshots for this camera
+local useStream = false
+local camWant = nil
 local camIndex = {} -- printer id -> selected webcam index
 local camPaused = false
 local confirm = nil -- { action, at }
@@ -36,11 +40,33 @@ local function currentCam(p)
   return p.webcams[idx], idx
 end
 
+local function webcamMode()
+  return cfg("webcam_mode", "auto")
+end
+
+local function setCamWant(ms)
+  if ms ~= camWant then
+    camWant = ms
+    noctalia.state.set(U.CAM_WANT_PREFIX .. "panel", ms)
+  end
+end
+
+-- Picks live stream or snapshot polling for the visible camera.
 local function syncCam()
   local p = U.activePrinter(view)
   local c = currentCam(p)
-  local url = (c and not camPaused and cfg("panel_webcam", true) and p.state ~= "offline") and c.snapshot or nil
-  cam:setUrl(url)
+  local active = isOpen and c and not camPaused and cfg("panel_webcam", true) and p.state ~= "offline"
+  local mode = webcamMode()
+  useStream = active and mode ~= "snapshot" and Cam.Stream.supported(c) and not (mode == "auto" and streamFailed[c.stream]) or false
+  if useStream then
+    stream:setSource(c, cfg("stream_width", 640), cfg("stream_fps", 30))
+    cam:setUrl(nil)
+    setCamWant(1000) -- heartbeat checks only; frames do not go through Luau
+  else
+    stream:clear()
+    cam:setUrl(active and c.snapshot or nil)
+    setCamWant(active and camInterval() or 0)
+  end
 end
 
 ---------------------------------------------------------------- pieces
@@ -103,7 +129,7 @@ local function webcamSection(p)
   if not cfg("panel_webcam", true) then return nil end
   local c, idx = currentCam(p)
   local rot = c and (c.rotation % 360) or 0
-  local aspect = cam.aspect or (c and c.aspect or (4 / 3))
+  local aspect = (useStream and stream:aspect()) or cam.aspect or (c and c.aspect or (4 / 3))
   if rot == 90 or rot == 270 then aspect = 1 / aspect end
   local w = INNER_W
   local h = math.min(math.floor(w / aspect + 0.5), cfg("webcam_max_height", 420))
@@ -113,6 +139,12 @@ local function webcamSection(p)
     frame = camPlaceholder(w, math.floor(w * 0.45), "camera-off", noctalia.tr("webcam.none"))
   elseif camPaused then
     frame = camPlaceholder(w, h, "player-pause", noctalia.tr("webcam.paused"))
+  elseif useStream then
+    frame = stream:node({
+      width = w, height = h, radius = 12, flipH = c.flipH, flipV = c.flipV, rotation = rot,
+      onClick = function() noctalia.runAsync({ "xdg-open", c.stream }) end,
+      tooltip = noctalia.tr("webcam.open_stream"),
+    })
   else
     local status = cam:status()
     if status == "live" then
@@ -148,6 +180,16 @@ local function webcamSection(p)
       }))
     else
       table.insert(controls, ui.label({ text = c.name, fontSize = 12, color = "on_surface_variant", flexGrow = 1 }))
+    end
+    if not camPaused then
+      local info
+      if useStream then
+        local st = stream:state()
+        info = st == "streaming" and noctalia.tr("webcam.live_fps", { fps = string.format("%.0f", stream:fps()) }) or noctalia.tr("webcam.connecting")
+      else
+        info = noctalia.tr("webcam.snapshot_mode")
+      end
+      table.insert(controls, ui.label({ text = info, fontSize = 11, color = "on_surface_variant" }))
     end
     table.insert(controls, ui.button({
       glyph = camPaused and "player-play" or "player-pause",
@@ -359,25 +401,41 @@ function onOpen()
   isOpen = true
   view = noctalia.state.get(U.STATE_KEY) or view
   confirm = nil
-  noctalia.state.set(U.CAM_WANT_PREFIX .. "panel", camInterval())
+  camWant = nil
   U.send({ op = "refresh" })
   syncCam()
+  if useStream then stream:poll() end
   render()
-  cam:tick(0, render)
+  if not useStream then cam:tick(0, render) end
 end
 
 function onClose()
   isOpen = false
   cam:cleanup()
   cam:setUrl(nil)
-  noctalia.state.set(U.CAM_WANT_PREFIX .. "panel", 0)
+  stream:clear()
+  setCamWant(0)
 end
 
 -- Panels are not driven by setUpdateInterval, and a frame tick redraws every vsync,
 -- so the service paces the webcam with a tick while the panel says it wants one.
 local function onCamTick()
   if not isOpen then return end
-  cam:tick(camInterval() - 20, render)
+  if useStream then
+    local changed = stream:poll()
+    if stream:state() == "error" and webcamMode() == "auto" then
+      local c = currentCam(U.activePrinter(view))
+      if c then
+        noctalia.log("live stream failed (" .. stream:error() .. "), using snapshots for " .. c.stream)
+        streamFailed[c.stream] = true
+      end
+      syncCam()
+      changed = true
+    end
+    if changed then render() end
+  else
+    cam:tick(camInterval() - 20, render)
+  end
   if confirm and noctalia.nowMs() - confirm.at >= CONFIRM_MS then
     confirm = nil
     render()
