@@ -144,7 +144,7 @@
   "settings.show_temp_controls.label": "Temperature controls",
   "settings.show_temp_controls.description": "Target fields, ± buttons and presets for the heaters in the panel (shown while Klipper is ready).",
   "settings.temperature_presets.label": "Temperature presets",
-  "settings.temperature_presets.description": "One per entry as Name=hotend/bed, e.g. PLA=200/60. Leave out the bed part to only set the hotend.",
+  "settings.temperature_presets.description": "One per entry as Name=hotend/bed, e.g. PLA=220/60. Leave out the bed part to only set the hotend.",
   "settings.temp_step.label": "± button step (°C)",
   "temp.apply": "Set this temperature (or press Enter)"
 }

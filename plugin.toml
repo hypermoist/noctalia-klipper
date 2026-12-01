@@ -172,7 +172,7 @@ key = "temperature_presets"
 type = "string_list"
 label_key = "settings.temperature_presets.label"
 description_key = "settings.temperature_presets.description"
-default = ["PLA=200/60", "PETG=240/80", "ABS=250/100"]
+default = ["PLA=220/60", "PETG=250/70", "ABS=260/100"]
 
 [[setting]]
 key = "temp_step"

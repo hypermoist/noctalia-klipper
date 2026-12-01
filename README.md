@@ -125,7 +125,7 @@ Then remove the `klipper` widget from your bar config.
 | Live stream width | 640 px | frames are decoded at or below this width |
 | Live stream FPS cap | 30 | 0 = the camera's own rate |
 | Snapshot refresh | 300 ms | snapshot mode only |
-| Temperature presets | PLA=200/60, PETG=240/80, ABS=250/100 | `Name=hotend/bed`, one per entry |
+| Temperature presets | PLA=220/60, PETG=250/70, ABS=260/100 | `Name=hotend/bed`, one per entry |
 | Temperature controls | on | hide the sliders and presets if you only want to watch |
 
 ## IPC
