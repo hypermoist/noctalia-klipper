@@ -146,5 +146,6 @@
   "settings.temperature_presets.label": "Temperature presets",
   "settings.temperature_presets.description": "One per entry as Name=hotend/bed, e.g. PLA=200/60. Leave out the bed part to only set the hotend.",
   "settings.temp_step.label": "± button step (°C)",
-  "temp.apply": "Set this temperature (or press Enter)"
+  "temp.apply": "Set this temperature (or press Enter)",
+  "temp.progress": "Heating: {pct}% of {target}°"
 }
