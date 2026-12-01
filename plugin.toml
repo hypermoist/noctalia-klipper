@@ -1,0 +1,281 @@
+# Klipper printers (via Moonraker) in Noctalia, with a live webcam preview.
+#
+# service  -> polls every printer's Moonraker API, runs LAN discovery (discover.py),
+#             sends notifications and print commands, publishes state "klipper.view"
+# widget   -> bar chip: progress / ETA / temps; click opens the panel, scroll steps printers
+# panel    -> printer picker + discovery, webcam, job, temperatures, pause/resume/cancel/e-stop
+# desktop  -> desktop tile with the webcam and job status
+# shortcut -> control-center tile
+
+id = "hypermist/klipper"
+name = "Klipper Printers"
+version = "1.0.0"
+plugin_api = 52
+author = "hypermist"
+license = "MIT"
+icon = "printer"
+description = "Klipper / Moonraker 3D printers in the bar: print progress, ETA, temperatures, webcam preview, pause/resume/cancel, and LAN auto-discovery for multiple printers."
+tags = ["bar", "panel", "desktop", "service", "shortcut", "3d-printing", "klipper", "moonraker", "webcam", "hardware"]
+dependencies = ["python3", "xdg-open"]
+
+# ---------------------------------------------------------------- printers
+
+[[setting]]
+key = "printers"
+type = "string_list"
+label_key = "settings.printers.label"
+description_key = "settings.printers.description"
+default = []
+
+[[setting]]
+key = "auto_discover"
+type = "bool"
+label_key = "settings.auto_discover.label"
+description_key = "settings.auto_discover.description"
+default = true
+
+[[setting]]
+key = "discovery_subnets"
+type = "string_list"
+label_key = "settings.discovery_subnets.label"
+description_key = "settings.discovery_subnets.description"
+default = []
+advanced = true
+
+[[setting]]
+key = "discovery_port"
+type = "int"
+label_key = "settings.discovery_port.label"
+description_key = "settings.discovery_port.description"
+default = 7125
+min = 1
+max = 65535
+advanced = true
+
+[[setting]]
+key = "discovery_mdns"
+type = "bool"
+label_key = "settings.discovery_mdns.label"
+description_key = "settings.discovery_mdns.description"
+default = true
+advanced = true
+
+[[setting]]
+key = "api_key"
+type = "string"
+label_key = "settings.api_key.label"
+description_key = "settings.api_key.description"
+default = ""
+secret = true
+advanced = true
+
+[[setting]]
+key = "poll_interval_seconds"
+type = "int"
+label_key = "settings.poll_interval_seconds.label"
+description_key = "settings.poll_interval_seconds.description"
+default = 3
+min = 1
+max = 60
+
+[[setting]]
+key = "show_sensors"
+type = "bool"
+label_key = "settings.show_sensors.label"
+description_key = "settings.show_sensors.description"
+default = false
+
+# ---------------------------------------------------------------- webcam
+
+[[setting]]
+key = "panel_webcam"
+type = "bool"
+label_key = "settings.panel_webcam.label"
+description_key = "settings.panel_webcam.description"
+default = true
+
+[[setting]]
+key = "webcam_refresh_ms"
+type = "int"
+label_key = "settings.webcam_refresh_ms.label"
+description_key = "settings.webcam_refresh_ms.description"
+default = 300
+min = 100
+max = 10000
+step = 50
+
+[[setting]]
+key = "webcam_max_height"
+type = "int"
+label_key = "settings.webcam_max_height.label"
+default = 420
+min = 120
+max = 900
+advanced = true
+
+[[setting]]
+key = "webcam_origin"
+type = "string"
+label_key = "settings.webcam_origin.label"
+description_key = "settings.webcam_origin.description"
+default = ""
+advanced = true
+
+[[setting]]
+key = "webcam_snapshot_url"
+type = "string"
+label_key = "settings.webcam_snapshot_url.label"
+description_key = "settings.webcam_snapshot_url.description"
+default = ""
+advanced = true
+
+[[setting]]
+key = "show_thumbnail"
+type = "bool"
+label_key = "settings.show_thumbnail.label"
+default = true
+
+[[setting]]
+key = "show_estop"
+type = "bool"
+label_key = "settings.show_estop.label"
+description_key = "settings.show_estop.description"
+default = true
+
+# ---------------------------------------------------------------- notifications
+
+[[setting]]
+key = "notify_on_complete"
+type = "bool"
+label_key = "settings.notify_on_complete.label"
+default = true
+
+[[setting]]
+key = "notify_on_error"
+type = "bool"
+label_key = "settings.notify_on_error.label"
+default = true
+
+[[setting]]
+key = "notify_on_start"
+type = "bool"
+label_key = "settings.notify_on_start.label"
+default = false
+
+# ---------------------------------------------------------------- entries
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "printer"
+  type = "string"
+  label_key = "settings.printer.label"
+  description_key = "settings.printer.description"
+  default = ""
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "printer"
+
+  [[widget.setting]]
+  key = "display"
+  type = "select"
+  label_key = "settings.display.label"
+  description_key = "settings.display.description"
+  default = "progress"
+  options = [
+    { value = "progress", label_key = "settings.display.options.progress" },
+    { value = "percent", label_key = "settings.display.options.percent" },
+    { value = "eta", label_key = "settings.display.options.eta" },
+    { value = "name", label_key = "settings.display.options.name" },
+    { value = "icon", label_key = "settings.display.options.icon" },
+  ]
+
+  [[widget.setting]]
+  key = "idle_display"
+  type = "select"
+  label_key = "settings.idle_display.label"
+  description_key = "settings.idle_display.description"
+  default = "icon"
+  options = [
+    { value = "icon", label_key = "settings.idle_display.options.icon" },
+    { value = "temps", label_key = "settings.idle_display.options.temps" },
+    { value = "state", label_key = "settings.idle_display.options.state" },
+    { value = "name", label_key = "settings.idle_display.options.name" },
+  ]
+
+  [[widget.setting]]
+  key = "hide_when_idle"
+  type = "bool"
+  label_key = "settings.hide_when_idle.label"
+  default = false
+
+  [[widget.setting]]
+  key = "hide_when_offline"
+  type = "bool"
+  label_key = "settings.hide_when_offline.label"
+  default = false
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 440
+height = "content"
+max_height = 920
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[desktop_widget]]
+id = "desktop"
+entry = "desktop.luau"
+
+  [[desktop_widget.setting]]
+  key = "printer"
+  type = "string"
+  label_key = "settings.printer.label"
+  description_key = "settings.printer.description"
+  default = ""
+
+  [[desktop_widget.setting]]
+  key = "show_webcam"
+  type = "bool"
+  label_key = "settings.show_webcam.label"
+  default = true
+
+  [[desktop_widget.setting]]
+  key = "webcam_only_while_printing"
+  type = "bool"
+  label_key = "settings.webcam_only_while_printing.label"
+  default = false
+
+  [[desktop_widget.setting]]
+  key = "desktop_webcam_refresh_ms"
+  type = "int"
+  label_key = "settings.desktop_webcam_refresh_ms.label"
+  description_key = "settings.desktop_webcam_refresh_ms.description"
+  default = 1000
+  min = 250
+  max = 30000
+  step = 250
+
+  [[desktop_widget.setting]]
+  key = "width"
+  type = "int"
+  label_key = "settings.width.label"
+  default = 320
+  min = 180
+  max = 960
+  step = 10
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
