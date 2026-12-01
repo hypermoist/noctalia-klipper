@@ -312,14 +312,9 @@ end
 local function heaterRow(p, h, allowed)
   local target = shownTarget(p, h)
   local heating = target > 0
-  local pct = heating and math.clamp((h.temp or 0) / target, 0, 1) or 0
   local top = ui.row({ gap = 8, align = "center" }, U.kids(
     ui.glyph({ name = heating and "flame" or "temperature", size = 16, color = heating and "primary" or "on_surface_variant" }),
     ui.label({ text = h.label, fontSize = 13, flexGrow = 1 }),
-    -- how far the heater has come towards its target (current / target)
-    heating and ui.row({ align = "center", tooltip = noctalia.tr("temp.progress", { pct = tostring(math.floor(pct * 100 + 0.5)), target = tostring(math.floor(target + 0.5)) }) }, {
-      ui.progress({ progress = pct, width = 48, height = 4, radius = 2 }),
-    }) or nil,
     ui.label({ text = U.formatTempPair({ temp = h.temp, target = target }), fontSize = 13, fontWeight = "bold" })
   ))
   if not (h.settable and allowed and cfg("show_temp_controls", true)) then
